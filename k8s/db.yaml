@@ -1,0 +1,42 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: travel-planner-db
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: travel-planner-db
+  template:
+    metadata:
+      labels:
+        app: travel-planner-db
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        ports:
+        - containerPort: 5432
+        env:
+        - name: POSTGRES_DB
+          value: langgraph_memory_demo
+        - name: POSTGRES_USER
+          value: postgres
+        - name: POSTGRES_PASSWORD
+          value: postgres
+        volumeMounts:
+        - name: pgdata
+          mountPath: /var/lib/postgresql/data
+      volumes:
+      - name: pgdata
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: travel-planner-db
+spec:
+  ports:
+  - port: 5432
+  selector:
+    app: travel-planner-db

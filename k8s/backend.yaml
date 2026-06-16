@@ -1,0 +1,77 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+    spec:
+      containers:
+      - name: backend
+        image: travel-planner-backend:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8002
+        env:
+        - name: TAVILY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: travel-planner-secrets
+              key: TAVILY_API_KEY
+        - name: AVIATIONSTACK_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: travel-planner-secrets
+              key: AVIATIONSTACK_API_KEY
+        - name: GROQ_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: travel-planner-secrets
+              key: GROQ_API_KEY
+        - name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: travel-planner-secrets
+              key: OPENAI_API_KEY
+        - name: DATABASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: travel-planner-config
+              key: DATABASE_URL
+        - name: FLIGHT_SERVICE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: travel-planner-config
+              key: FLIGHT_SERVICE_URL
+        - name: HOTEL_SERVICE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: travel-planner-config
+              key: HOTEL_SERVICE_URL
+        - name: ITINERARY_SERVICE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: travel-planner-config
+              key: ITINERARY_SERVICE_URL
+        - name: FINAL_SERVICE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: travel-planner-config
+              key: FINAL_SERVICE_URL
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  ports:
+  - port: 8002
+    targetPort: 8002
+  selector:
+    app: backend

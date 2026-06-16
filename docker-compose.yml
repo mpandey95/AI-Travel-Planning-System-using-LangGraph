@@ -19,8 +19,119 @@ services:
       timeout: 5s
       retries: 5
 
-  web:
-    build: .
+  auth-service:
+    build:
+      context: ./auth-service
+    container_name: travel-planner-auth
+    restart: always
+    ports:
+      - "8001:8001"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/langgraph_memory_demo
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8001/health\")'"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  flight-service:
+    build:
+      context: ./flight-service
+    container_name: travel-planner-flight
+    restart: always
+    ports:
+      - "8003:8003"
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8003/health\")'"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  hotel-service:
+    build:
+      context: ./hotel-service
+    container_name: travel-planner-hotel
+    restart: always
+    ports:
+      - "8004:8004"
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8004/health\")'"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  itinerary-service:
+    build:
+      context: ./itinerary-service
+    container_name: travel-planner-itinerary
+    restart: always
+    ports:
+      - "8005:8005"
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8005/health\")'"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  final-service:
+    build:
+      context: ./final-service
+    container_name: travel-planner-final
+    restart: always
+    ports:
+      - "8006:8006"
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8006/health\")'"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend-service:
+    build:
+      context: ./backend-service
+    container_name: travel-planner-backend
+    restart: always
+    ports:
+      - "8002:8002"
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@db:5432/langgraph_memory_demo
+      - FLIGHT_SERVICE_URL=http://flight-service:8003
+      - HOTEL_SERVICE_URL=http://hotel-service:8004
+      - ITINERARY_SERVICE_URL=http://itinerary-service:8005
+      - FINAL_SERVICE_URL=http://final-service:8006
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      flight-service:
+        condition: service_healthy
+      hotel-service:
+        condition: service_healthy
+      itinerary-service:
+        condition: service_healthy
+      final-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8002/health\")'"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  frontend-service:
+    build:
+      context: ./frontend-service
     container_name: travel-planner-web
     restart: always
     ports:
@@ -28,11 +139,12 @@ services:
     volumes:
       - ./travel_plans:/app/travel_plans
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres@db:5432/langgraph_memory_demo
-    env_file:
-      - .env
+      - AUTH_SERVICE_URL=http://auth-service:8001
+      - BACKEND_SERVICE_URL=http://backend-service:8002
     depends_on:
-      db:
+      auth-service:
+        condition: service_healthy
+      backend-service:
         condition: service_healthy
 
 volumes:

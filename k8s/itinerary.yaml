@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: itinerary
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: itinerary
+  template:
+    metadata:
+      labels:
+        app: itinerary
+    spec:
+      containers:
+      - name: itinerary
+        image: travel-planner-itinerary:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8005
+        env:
+        - name: TAVILY_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: travel-planner-secrets
+              key: TAVILY_API_KEY
+        - name: AVIATIONSTACK_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: travel-planner-secrets
+              key: AVIATIONSTACK_API_KEY
+        - name: GROQ_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: travel-planner-secrets
+              key: GROQ_API_KEY
+        - name: OPENAI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: travel-planner-secrets
+              key: OPENAI_API_KEY
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: itinerary
+spec:
+  ports:
+  - port: 8005
+    targetPort: 8005
+  selector:
+    app: itinerary

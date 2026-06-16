@@ -1,8 +1,8 @@
 import os
+import json
+import requests
 import streamlit as st
 from datetime import datetime
-from langchain_core.messages import HumanMessage
-from main import app
 
 st.set_page_config(
     page_title="AI Travel Booking System",
@@ -434,24 +434,210 @@ div[data-testid="stDownloadButton"] > button {
     border-bottom: 1px solid #1f3556;
     padding-bottom: 0.5rem;
 }
+/* ── Login screen ── */
+.login-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 80vh;
+}
+.login-card {
+    background: rgba(14, 26, 43, 0.65);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(30, 58, 92, 0.6);
+    border-radius: 16px;
+    padding: 3rem;
+    max-width: 420px;
+    width: 100%;
+    box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4), 0 0 20px rgba(58, 123, 213, 0.15);
+    text-align: center;
+}
+.login-title {
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 0.5rem;
+}
+.login-subtitle {
+    font-size: 0.9rem;
+    color: #7ab8f5;
+    margin-bottom: 2rem;
+}
 </style>
 """, unsafe_allow_html=True)
+
+# ── Service API Configurations ──────────────────────────────────────────────
+AUTH_SERVICE_URL = os.getenv("AUTH_SERVICE_URL", "http://auth-service:8001")
+BACKEND_SERVICE_URL = os.getenv("BACKEND_SERVICE_URL", "http://backend-service:8002")
+
+def verify_user(username, password):
+    try:
+        response = requests.post(
+            f"{AUTH_SERVICE_URL}/login",
+            json={"username": username, "password": password},
+            timeout=5
+        )
+        if response.status_code == 200:
+            data = response.json()
+            return data.get("authenticated", False), data.get("role", "")
+    except Exception as e:
+        st.error(f"Authentication Service connection error: {str(e)}")
+    return False, None
+
+def get_all_users():
+    try:
+        response = requests.get(f"{AUTH_SERVICE_URL}/users", timeout=5)
+        if response.status_code == 200:
+            data = response.json()
+            return [[user["username"], user["role"]] for user in data]
+    except Exception as e:
+        st.error(f"Error fetching user list from Auth Service: {str(e)}")
+    return []
+
+# ── Session State Initialization ──────────────────────────────────────────────
+if "logged_in" not in st.session_state:
+    st.session_state.logged_in = False
+if "username" not in st.session_state:
+    st.session_state.username = ""
+if "role" not in st.session_state:
+    st.session_state.role = ""
+
+# ── Authentication Routing ────────────────────────────────────────────────────
+if not st.session_state.logged_in:
+    st.markdown("<br><br><br>", unsafe_allow_html=True)
+    left_c, center_c, right_c = st.columns([1, 2, 1])
+    with center_c:
+        with st.container(border=True):
+            st.markdown("<h2 style='text-align: center; color: white; margin-bottom: 0;'>🔒 Travel Planner Login</h2>", unsafe_allow_html=True)
+            st.markdown("<p style='text-align: center; color: #7ab8f5; font-size: 0.85rem; margin-top: 5px; margin-bottom: 25px;'>Enter database credentials to access the system</p>", unsafe_allow_html=True)
+            
+            username_input = st.text_input("👤 Username", placeholder="e.g. mpandey95")
+            password_input = st.text_input("🔑 Password", type="password", placeholder="Enter password")
+            st.markdown("<br>", unsafe_allow_html=True)
+            
+            login_btn = st.button("🚀 Log In", use_container_width=True)
+            if login_btn:
+                if not username_input or not password_input:
+                    st.warning("Please enter both username and password.")
+                else:
+                    success, role = verify_user(username_input, password_input)
+                    if success:
+                        st.session_state.logged_in = True
+                        st.session_state.username = username_input
+                        st.session_state.role = role
+                        st.success(f"Welcome back, {username_input}!")
+                        st.rerun()
+                    else:
+                        st.error("Invalid Username or Password. Please try again.")
+    st.stop()
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 with st.sidebar:
     st.markdown("<div class='sidebar-title'>🌍 AI Travel Planner</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='sidebar-chip' style='border-color:#3a7bd5; color:#7ab8f5; text-align:center;'>👋 Active User: <b>{st.session_state.username}</b><br><span style='font-size:0.75rem;opacity:0.8;'>Role: {st.session_state.role.upper()}</span></div>", unsafe_allow_html=True)
     st.markdown("---")
 
-    thread_id = st.text_input("👤 User ID", value="mpandey95",
-                              help="Your session ID — keeps travel history across queries")
+    # Logout button
+    if st.button("🚪 Log Out", use_container_width=True):
+        st.session_state.logged_in = False
+        st.session_state.username = ""
+        st.session_state.role = ""
+        st.rerun()
 
+    st.markdown("---")
+
+    # Navigation and thread selection based on role
+    if st.session_state.role == "admin":
+        active_tab = st.radio("🎛️ Control Panel", ["🗺️ Travel Planner", "📊 Admin Dashboard"])
+        st.markdown("---")
+        thread_id = st.text_input("👤 User ID (Admin Override)", value=st.session_state.username,
+                                  help="Admins can inspect session history for any user by changing this ID.")
+    else:
+        active_tab = "🗺️ Travel Planner"
+        thread_id = st.session_state.username
+        st.markdown(f"<div class='sidebar-chip' style='text-align:center;'>👤 Session Thread ID<br><b>{thread_id}</b></div>", unsafe_allow_html=True)
+
+    st.markdown("---")
     st.markdown("<div class='sidebar-title'>Powered by</div>", unsafe_allow_html=True)
-    for tech in ["🔗 LangGraph", "🧠 Groq · LLaMA 3.3 70B", "🐘 PostgreSQL", "🔍 Tavily Search", "✈️ AviationStack"]:
+    for tech in [
+        "🌐 FastAPI Microservices",
+        "🐳 Docker Compose",
+        "🔗 LangGraph Orchestrator",
+        "🧠 Groq · LLaMA 3.3 70B",
+        "🐘 PostgreSQL Memory",
+        "🔍 Tavily Search",
+        "✈️ AviationStack"
+    ]:
         st.markdown(f"<div class='sidebar-chip'>{tech}</div>", unsafe_allow_html=True)
 
     st.markdown("<div class='sidebar-title'>Agent Pipeline</div>", unsafe_allow_html=True)
     for step in ["① Flight Agent", "② Hotel Agent", "③ Itinerary Agent", "④ Final Agent"]:
         st.markdown(f"<div class='sidebar-chip'>{step}</div>", unsafe_allow_html=True)
+
+# ── Admin Dashboard ───────────────────────────────────────────────────────────
+if active_tab == "📊 Admin Dashboard":
+    st.title("📊 Platform Admin Control Panel")
+    st.markdown("---")
+    
+    # Get travel plans count
+    save_dir = os.path.join(os.path.dirname(__file__), "travel_plans")
+    os.makedirs(save_dir, exist_ok=True)
+    files = sorted([f for f in os.listdir(save_dir) if f.endswith(".md")])
+    db_users = get_all_users()
+    
+    # Metrics
+    st.markdown(f"""
+    <div class="metric-row">
+        <div class="metric-box"><div class="metric-val">{len(db_users)}</div><div class="metric-lbl">Registered Users</div></div>
+        <div class="metric-box"><div class="metric-val">{len(files)}</div><div class="metric-lbl">Generated Travel Plans</div></div>
+        <div class="metric-box"><div class="metric-val">PostgreSQL</div><div class="metric-lbl">Checkpointer Store</div></div>
+    </div>
+    """, unsafe_allow_html=True)
+    
+    adm_tab1, adm_tab2 = st.tabs(["👥 User Directory", "📁 Travel Plans File Manager"])
+    
+    with adm_tab1:
+        st.subheader("Platform Registered Users")
+        # Build markdown table
+        table_md = "| Username | Role |\n| :--- | :--- |\n"
+        for row in db_users:
+            table_md += f"| {row[0]} | {row[1].upper()} |\n"
+        st.markdown(table_md)
+        
+    with adm_tab2:
+        st.subheader("Manage Saved Travel Plans")
+        if not files:
+            st.info("No travel plans have been saved yet.")
+        else:
+            # File list table
+            file_rows = []
+            for idx, filename in enumerate(files):
+                filepath = os.path.join(save_dir, filename)
+                stat = os.stat(filepath)
+                created_time = datetime.fromtimestamp(stat.st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+                file_rows.append([idx + 1, filename, created_time])
+            
+            files_md = "| ID | Filename | Date Generated |\n| :--- | :--- | :--- |\n"
+            for row in file_rows:
+                files_md += f"| {row[0]} | {row[1]} | {row[2]} |\n"
+            st.markdown(files_md)
+            
+            st.markdown("---")
+            selected_filename = st.selectbox("Select travel plan file to manage:", files)
+            
+            view_col, del_col = st.columns(2)
+            with view_col:
+                if st.button("👁️ View Plan Content", use_container_width=True):
+                    filepath = os.path.join(save_dir, selected_filename)
+                    with open(filepath, "r", encoding="utf-8") as rf:
+                        st.markdown(f"```markdown\n{rf.read()}\n```")
+            with del_col:
+                if st.button("🗑️ Delete Plan File", use_container_width=True):
+                    filepath = os.path.join(save_dir, selected_filename)
+                    os.remove(filepath)
+                    st.success(f"Successfully deleted {selected_filename}")
+                    st.rerun()
+    st.stop()
 
 # ── Hero ──────────────────────────────────────────────────────────────────────
 st.markdown("""
@@ -520,6 +706,76 @@ AGENT_META = {
 
 import re
 
+def parse_flights(flight_text):
+    if not flight_text:
+        return []
+    
+    flights = []
+    # If it is fallback search
+    if "Title:" in flight_text:
+        blocks = flight_text.split("---")
+        for block in blocks:
+            block = block.strip()
+            if not block or "Note:" in block:
+                continue
+            lines = block.split("\n")
+            flight_info = {}
+            for line in lines:
+                if line.startswith("Title:"):
+                    flight_info["title"] = line.replace("Title:", "").strip()
+                elif line.startswith("URL:"):
+                    flight_info["url"] = line.replace("URL:", "").strip()
+                elif line.startswith("Content:"):
+                    flight_info["content"] = line.replace("Content:", "").strip()
+            if flight_info:
+                flights.append(flight_info)
+        return flights
+        
+    # Standard format
+    blocks = flight_text.split("---")
+    for block in blocks:
+        block = block.strip()
+        if not block:
+            continue
+        lines = block.split("\n")
+        flight_info = {}
+        for line in lines:
+            if line.startswith("Flight:"):
+                flight_info["flight"] = line.replace("Flight:", "").strip()
+            elif line.startswith("Departure:"):
+                flight_info["departure"] = line.replace("Departure:", "").strip()
+            elif line.startswith("Arrival:"):
+                flight_info["arrival"] = line.replace("Arrival:", "").strip()
+            elif line.startswith("Status:"):
+                flight_info["status"] = line.replace("Status:", "").strip()
+        if flight_info:
+            flights.append(flight_info)
+    return flights
+
+def parse_hotels(hotel_text):
+    if not hotel_text:
+        return []
+    
+    hotels = []
+    blocks = hotel_text.split("---")
+    for block in blocks:
+        block = block.strip()
+        if not block:
+            continue
+        
+        lines = block.split("\n")
+        hotel_info = {}
+        for line in lines:
+            if line.startswith("Title:"):
+                hotel_info["title"] = line.replace("Title:", "").strip()
+            elif line.startswith("URL:"):
+                hotel_info["url"] = line.replace("URL:", "").strip()
+            elif line.startswith("Content:"):
+                hotel_info["content"] = line.replace("Content:", "").strip()
+        if hotel_info:
+            hotels.append(hotel_info)
+    return hotels
+
 def parse_itinerary_days(itinerary_text):
     if not itinerary_text:
         return None
@@ -560,12 +816,7 @@ def render_stepper(current_node, status_map, placeholder):
             status = "active"
         
         class_name = f"stepper-step {status}"
-        html += f"""
-        <div class="{class_name}">
-            <div class="step-icon">{icon}</div>
-            <div class="step-label">{label}</div>
-        </div>
-        """
+        html += f'<div class="{class_name}"><div class="step-icon">{icon}</div><div class="step-label">{label}</div></div>'
     html += '</div>'
     placeholder.markdown(html, unsafe_allow_html=True)
 
@@ -574,7 +825,6 @@ if generate:
     if not user_query.strip():
         st.warning("Please describe your trip first.")
     else:
-        config = {"configurable": {"thread_id": thread_id}}
         collected = {"flight_results": "", "hotel_results": "",
                      "itinerary": "", "final_response": "", "llm_calls": 0}
 
@@ -593,59 +843,72 @@ if generate:
         render_stepper(None, status_map, stepper_placeholder)
 
         try:
-            for chunk in app.stream(
-                {
-                    "messages": [HumanMessage(content=user_query)],
-                    "user_query": user_query,
-                    "flight_results": "",
-                    "hotel_results": "",
-                    "itinerary": "",
-                    "llm_calls": 0,
-                },
-                config=config,
-                stream_mode="updates",
-            ):
-                for node_name, state_update in chunk.items():
-                    # Set active state
-                    status_map[node_name] = "active"
-                    render_stepper(node_name, status_map, stepper_placeholder)
+            # Stream response from backend service
+            response = requests.post(
+                f"{BACKEND_SERVICE_URL}/plan",
+                json={"query": user_query, "thread_id": thread_id},
+                stream=True,
+                timeout=180
+            )
+            
+            if response.status_code != 200:
+                st.error(f"Backend Plan Service failed: {response.text}")
+                st.stop()
+                
+            for line in response.iter_lines():
+                if not line:
+                    continue
+                
+                chunk = json.loads(line.decode("utf-8"))
+                
+                if "error" in chunk:
+                    raise Exception(chunk["error"])
+                
+                node_name = chunk["node"]
+                state_update = chunk["update"]
+                
+                # Set active state
+                status_map[node_name] = "active"
+                render_stepper(node_name, status_map, stepper_placeholder)
+                
+                icon, label = AGENT_META.get(node_name, ("🔧", node_name))
+
+                with st.status(f"{icon}  {label} (Executing...)", state="running", expanded=True) as status_widget:
+                    if node_name == "flight_agent":
+                        text = state_update.get("flight_results", "")
+                        collected["flight_results"] = text
+                        st.markdown(text or "_No flight data returned._")
+
+                    elif node_name == "hotel_agent":
+                        text = state_update.get("hotel_results", "")
+                        collected["hotel_results"] = text
+                        st.markdown(text or "_No hotel data returned._")
+
+                    elif node_name == "itinerary_agent":
+                        text = state_update.get("itinerary", "")
+                        collected["itinerary"] = text
+                        st.markdown(text or "_No itinerary generated._")
+
+                    elif node_name == "final_agent":
+                        msgs = state_update.get("messages", [])
+                        # Extract the content from the serialized message dictionary
+                        text = msgs[-1]["content"] if msgs else ""
+                        collected["final_response"] = text
+                        st.markdown(text or "_No final response._")
+
+                    collected["llm_calls"] = state_update.get("llm_calls", collected["llm_calls"])
                     
-                    icon, label = AGENT_META.get(node_name, ("🔧", node_name))
-
-                    with st.status(f"{icon}  {label} (Executing...)", state="running", expanded=True) as status_widget:
-                        if node_name == "flight_agent":
-                            text = state_update.get("flight_results", "")
-                            collected["flight_results"] = text
-                            st.markdown(text or "_No flight data returned._")
-
-                        elif node_name == "hotel_agent":
-                            text = state_update.get("hotel_results", "")
-                            collected["hotel_results"] = text
-                            st.markdown(text or "_No hotel data returned._")
-
-                        elif node_name == "itinerary_agent":
-                            text = state_update.get("itinerary", "")
-                            collected["itinerary"] = text
-                            st.markdown(text or "_No itinerary generated._")
-
-                        elif node_name == "final_agent":
-                            msgs = state_update.get("messages", [])
-                            text = msgs[-1].content if msgs else ""
-                            collected["final_response"] = text
-                            st.markdown(text or "_No final response._")
-
-                        collected["llm_calls"] = state_update.get("llm_calls", collected["llm_calls"])
-                        
-                        # Collapse step automatically when complete
-                        status_widget.update(label=f"{icon}  {label} (Completed)", state="complete", expanded=False)
-                        status_map[node_name] = "completed"
-                        render_stepper(None, status_map, stepper_placeholder)
+                    # Collapse step automatically when complete
+                    status_widget.update(label=f"{icon}  {label} (Completed)", state="complete", expanded=False)
+                    status_map[node_name] = "completed"
+                    render_stepper(None, status_map, stepper_placeholder)
+                    
         except Exception as e:
             err_msg = str(e).lower()
             if "invalid_api_key" in err_msg or "authentication" in err_msg or "401" in err_msg:
-                st.error("🔑 **Authentication Error:** The Groq API Key configured in your `.env` file is invalid. Please open the `.env` file, update `GROQ_API_KEY` with a valid key, and run `docker compose up -d` to restart.")
+                st.error("🔑 **Authentication Error:** The Groq API Key configured in the backend `.env` file is invalid. Please update the key and restart the service.")
             elif "rate_limit" in err_msg or "429" in err_msg:
-                st.error("⏳ **Rate Limit Exceeded:** You have hit the Groq API rate limit. Please try again in a few moments.")
+                st.error("⏳ **Rate Limit Exceeded:** Rate limit exceeded. Please try again in a few moments.")
             else:
                 st.error(f"❌ **Execution Error:** {e}")
             st.stop()
@@ -689,12 +952,44 @@ if generate:
             with col_left:
                 with st.container(border=True):
                     st.subheader("✈️ Flight Estimates & Status")
-                    st.markdown(collected["flight_results"] or "_No flight lookup results available._")
+                    flights = parse_flights(collected["flight_results"])
+                    if not flights:
+                        st.markdown("_No flight lookup results available._")
+                    else:
+                        for f in flights:
+                            if "flight" in f:
+                                st.markdown(f"""
+                                <div style="background: #111b2b; border: 1px solid #1e3050; border-radius: 8px; padding: 10px; margin-bottom: 10px;">
+                                    <div style="font-weight: bold; color: #7ab8f5; margin-bottom: 5px;">✈️ {f.get('flight', 'N/A')}</div>
+                                    <div style="font-size: 0.85rem; color: #cce0f5;"><b>Departs:</b> {f.get('departure', 'N/A')}</div>
+                                    <div style="font-size: 0.85rem; color: #cce0f5;"><b>Arrives:</b> {f.get('arrival', 'N/A')}</div>
+                                    <div style="font-size: 0.8rem; color: #a0c4e0; margin-top: 5px;">Status: <span style="color: #4caf50;">{f.get('status', 'N/A').upper()}</span></div>
+                                </div>
+                                """, unsafe_allow_html=True)
+                            else:
+                                st.markdown(f"""
+                                <div style="background: #111b2b; border: 1px solid #1e3050; border-radius: 8px; padding: 10px; margin-bottom: 10px;">
+                                    <div style="font-weight: bold; color: #7ab8f5; margin-bottom: 5px;">🔗 {f.get('title', 'N/A')}</div>
+                                    <div style="font-size: 0.85rem; color: #cce0f5; margin-bottom: 8px;">{f.get('content', 'N/A')}</div>
+                                    <a href="{f.get('url', '#')}" target="_blank" style="background: #1a3a5c; border: 1px solid #2a5080; border-radius: 5px; color: #e8f4ff; padding: 4px 8px; text-decoration: none; font-size: 0.8rem; display: inline-block;">View Flight Schedule</a>
+                                </div>
+                                """, unsafe_allow_html=True)
                     
             with col_right:
                 with st.container(border=True):
                     st.subheader("🏨 Hotel Accommodations")
-                    st.markdown(collected["hotel_results"] or "_No hotel lookup results available._")
+                    hotels = parse_hotels(collected["hotel_results"])
+                    if not hotels:
+                        st.markdown("_No hotel lookup results available._")
+                    else:
+                        for h in hotels:
+                            st.markdown(f"""
+                            <div style="background: #111b2b; border: 1px solid #1e3050; border-radius: 8px; padding: 10px; margin-bottom: 10px;">
+                                <div style="font-weight: bold; color: #7ab8f5; margin-bottom: 5px;">🏨 {h.get('title', 'N/A')}</div>
+                                <div style="font-size: 0.85rem; color: #cce0f5; margin-bottom: 8px;">{h.get('content', 'N/A')}</div>
+                                <a href="{h.get('url', '#')}" target="_blank" style="background: #1a3a5c; border: 1px solid #2a5080; border-radius: 5px; color: #e8f4ff; padding: 4px 8px; text-decoration: none; font-size: 0.8rem; display: inline-block;">Book / View Hotel</a>
+                            </div>
+                            """, unsafe_allow_html=True)
 
             # Day-by-day Itinerary expandable timeline
             st.markdown("<div class='sec-head'><span>🗓️ Day-by-Day Interactive Itinerary</span></div>", unsafe_allow_html=True)
